@@ -1,0 +1,1917 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controle Financeiro V5</title>
+    <!-- Carrega o Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Bibliotecas para CSV e ZIP -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <!-- Chart.js para gráficos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Fonte Inter */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000;
+            color: #fff;
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #2d3748; }
+        ::-webkit-scrollbar-thumb { background: #e53e3e; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #c53030; }
+
+        /* Estilos para Gráficos Chart.js */
+        .chart-container {
+            position: relative;
+            background-color: #1a202c; /* bg-gray-900 */
+            border: 1px solid #4a5568; /* border-gray-700 */
+            border-radius: 0.5rem;
+            padding: 1.25rem;
+            height: 400px;
+        }
+        
+        /* Ajuste para input de data no escuro */
+        input[type="date"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+        }
+
+        /* Estilos para Calendário em Grade (Imp. 2 e 3) */
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 1px; /* Gap mais fino */
+            background-color: #4a5568; /* Cor das bordas */
+            border: 1px solid #4a5568;
+            border-radius: 0.5rem;
+            overflow: hidden;
+        }
+        .calendar-header {
+            text-align: center;
+            font-size: 0.75rem; /* Menor */
+            font-weight: 600;
+            padding: 0.5rem 0.25rem;
+            background-color: #1a202c; /* bg-gray-900 */
+            color: #e53e3e; /* text-red-600 */
+            text-transform: uppercase;
+        }
+        .calendar-day {
+            position: relative;
+            min-height: 120px;
+            background-color: #2d3748; /* bg-gray-800 */
+            padding: 0.5rem;
+            transition: background-color 0.2s;
+            cursor: pointer; /* Interativo (Imp. 3) */
+        }
+        .calendar-day.other-month {
+            background-color: #1a202c; /* bg-gray-900 */
+            opacity: 0.6;
+            cursor: default;
+        }
+        /* Heatmap (Imp. 2) */
+        .calendar-day.positive-low { background-color: rgba(16, 185, 129, 0.2); hover:bg-opacity-30; }
+        .calendar-day.positive-high { background-color: rgba(5, 150, 105, 0.4); hover:bg-opacity-50; }
+        .calendar-day.negative-low { background-color: rgba(239, 68, 68, 0.2); hover:bg-opacity-30; }
+        .calendar-day.negative-high { background-color: rgba(220, 38, 38, 0.4); hover:bg-opacity-50; }
+        .calendar-day:not(.other-month):hover {
+             background-color: #4a5568; /* bg-gray-700 */
+        }
+        
+        /* Dia de Hoje (Imp. 2) */
+        .calendar-day.today {
+            /* Fundo é tratado pelo heatmap, 'hoje' é um anel */
+            box-shadow: 0 0 0 2px #e53e3e inset; /* Anel vermelho */
+        }
+        .day-number {
+            font-weight: 600;
+            font-size: 0.875rem;
+        }
+        .calendar-day.today .day-number {
+            background-color: #e53e3e;
+            color: white;
+            border-radius: 9999px;
+            width: 1.75rem;
+            height: 1.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+        }
+        .day-events {
+            margin-top: 0.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            font-size: 0.75rem;
+            max-height: 80px;
+            overflow-y: auto;
+        }
+        .event-pill {
+            padding: 2px 6px;
+            border-radius: 0.25rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: white;
+            font-weight: 500;
+        }
+        .event-reseller { background-color: #2f855a; /* bg-green-700 */ }
+        .event-iptvCost, .event-householdBill { background-color: #c53030; /* bg-red-700 */ }
+        .event-manual { background-color: #2b6cb0; /* bg-blue-700 */ }
+        
+        /* Botões de ícone (Imp. 1) */
+        .icon-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.5rem;
+            border-radius: 0.375rem;
+            transition: background-color 0.2s;
+        }
+        .icon-button svg {
+            width: 1.125rem;
+            height: 1.125rem;
+        }
+        .icon-button.blue { color: #60a5fa; /* text-blue-400 */ }
+        .icon-button.blue:hover { background-color: #1e3a8a; /* bg-blue-900/50 */ }
+        .icon-button.red { color: #f87171; /* text-red-400 */ }
+        .icon-button.red:hover { background-color: #450a0a; /* bg-red-900/50 */ }
+        .icon-button.green { color: #4ade80; /* text-green-400 */ }
+        .icon-button.green:hover { background-color: #14532d; /* bg-green-900/50 */ }
+        .icon-button.yellow { color: #facc15; /* text-yellow-400 */ }
+        .icon-button.yellow:hover { background-color: #713f12; /* bg-yellow-900/50 */ }
+    </style>
+</head>
+<body class="bg-black text-white min-h-screen antialiased selection:bg-red-500 selection:text-white">
+
+    <!-- Ícones SVG Embutidos (Imp. 1) -->
+    <svg width="0" height="0" class="hidden">
+        <symbol xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" id="icon-dashboard">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 0 0 6 16.5h12A2.25 2.25 0 0 0 20.25 14.25V3.75M3.75 18.75h16.5M13.5 12.75h3.75M6 12.75h3.75M6 10.5h3.75m-3.75 6.75h3.75m6.75-3.75h3.75m-3.75 3.75h3.75m-3.75 3.75h3.75m3.75-12.75h3.75M6 3.75h3.75m6.75 0h3.75" />
+        </symbol>
+        <symbol xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" id="icon-calendar">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+        </symbol>
+        <symbol xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" id="icon-iptv">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 17.25v-.228a4.5 4.5 0 0 0-.12-1.03l-2.268-9.64a3.375 3.375 0 0 0-3.285-2.65H7.923a3.375 3.375 0 0 0-3.285 2.65l-2.268 9.64a4.5 4.5 0 0 0-.12 1.03v.228m19.5 0a3 3 0 0 1-3 3H5.25a3 3 0 0 1-3-3m19.5 0a3 3 0 0 0-3-3H5.25a3 3 0 0 0-3 3m16.5 0h.008v.008h-.008v-.008Zm-3 0h.008v.008h-.008v-.008Zm-3 0h.008v.008h-.008v-.008Z" />
+        </symbol>
+        <symbol xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" id="icon-casa">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25" />
+        </symbol>
+        <symbol xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" id="icon-recebidas">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.768 0-1.536.219-2.121.659-.955.715-2.404-.943-1.543-1.898l.001-.001c.445-.445.445-1.163 0-1.608C7.875 8.43 7.002 8 6.098 8c-1.6 0-2.848.885-3.634 2.001-.784 1.116-.784 2.862 0 3.978C3.25 15.115 4.498 16 6.098 16c.904 0 1.777-.43 2.42-1.076l.001-.001Z" />
+        </symbol>
+        <symbol xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" id="icon-historico">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10.5 11.25h3M12 15h.008m-3.008 0h.008m0 0h.008m2.992 0h.008m0 0h.008m2.992 0h.008m0 0H12m2.25-4.5h-4.5" />
+        </symbol>
+        <symbol xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" id="icon-edit">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+        </symbol>
+        <symbol xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" id="icon-delete">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12.578 0a48.108 48.108 0 0 1-3.478-.397m15.408 0a48.11 48.11 0 0 0-7.623-1.031c-2.476 0-4.83.37-6.954 1.031M12 5.79v12.42" />
+        </symbol>
+        <symbol xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" id="icon-check">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </symbol>
+        <symbol xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" id="icon-uncheck">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m9.75 9.75 4.5 4.5m0-4.5-4.5 4.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </symbol>
+        <symbol xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" id="icon-close">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+        </symbol>
+    </svg>
+
+    <!-- Container Principal -->
+    <div class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+
+        <!-- Cabeçalho -->
+        <header class="mb-6">
+            <h1 class="text-3xl font-bold text-red-500">Ferramenta de Controle Financeiro V5</h1>
+            <p class="text-gray-400">Gerencie suas finanças, revendedores e contas em um só lugar.</p>
+        </header>
+
+        <!-- Navegação por Abas (Imp. 1) -->
+        <nav class="flex flex-wrap border-b border-gray-700 mb-6">
+            <button data-tab="dashboard" class="tab-button flex items-center gap-2 bg-red-600 text-white py-2 px-4 rounded-t-lg font-medium shadow-md transition-all duration-300 transform hover:-translate-y-px">
+                <svg class="w-5 h-5"><use href="#icon-dashboard"></use></svg>
+                Dashboard
+            </button>
+            <button data-tab="calendario" class="tab-button flex items-center gap-2 bg-gray-800 text-gray-300 py-2 px-4 rounded-t-lg font-medium hover:bg-gray-700 transition-all duration-300 transform hover:-translate-y-px">
+                <svg class="w-5 h-5"><use href="#icon-calendar"></use></svg>
+                Calendário
+            </button>
+            <button data-tab="iptv" class="tab-button flex items-center gap-2 bg-gray-800 text-gray-300 py-2 px-4 rounded-t-lg font-medium hover:bg-gray-700 transition-all duration-300 transform hover:-translate-y-px">
+                <svg class="w-5 h-5"><use href="#icon-iptv"></use></svg>
+                Revendedores IPTV
+            </button>
+            <button data-tab="casa" class="tab-button flex items-center gap-2 bg-gray-800 text-gray-300 py-2 px-4 rounded-t-lg font-medium hover:bg-gray-700 transition-all duration-300 transform hover:-translate-y-px">
+                <svg class="w-5 h-5"><use href="#icon-casa"></use></svg>
+                Contas da Casa
+            </button>
+            <button data-tab="recebidas" class="tab-button flex items-center gap-2 bg-gray-800 text-gray-300 py-2 px-4 rounded-t-lg font-medium hover:bg-gray-700 transition-all duration-300 transform hover:-translate-y-px">
+                <svg class="w-5 h-5"><use href="#icon-recebidas"></use></svg>
+                Entradas Recebidas
+            </button>
+            <button data-tab="historico" class="tab-button flex items-center gap-2 bg-gray-800 text-gray-300 py-2 px-4 rounded-t-lg font-medium hover:bg-gray-700 transition-all duration-300 transform hover:-translate-y-px">
+                <svg class="w-5 h-5"><use href="#icon-historico"></use></svg>
+                Histórico
+            </button>
+        </nav>
+
+        <!-- Conteúdo das Abas -->
+        <main>
+            <!-- ======================= -->
+            <!-- ABA 1: DASHBOARD        -->
+            <!-- ======================= -->
+            <div id="dashboard" class="tab-content active space-y-6">
+                <!-- Linha 1: Resumos (Imp. 1 - Hover) -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg transition-all duration-300 hover:shadow-red-900/20 hover:scale-[1.01]">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Resumo Mensal</h2>
+                        <div class="space-y-2">
+                            <div class="flex justify-between">
+                                <span class="text-gray-400">Entradas (IPTV):</span>
+                                <span id="dash-entradas" class="font-medium text-green-400">R$ 0,00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-400">Custos (IPTV):</span>
+                                <span id="dash-custos-iptv" class="font-medium text-red-400">R$ 0,00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-400">Contas (Casa):</span>
+                                <span id="dash-contas-casa" class="font-medium text-red-400">R$ 0,00</span>
+                            </div>
+                            <hr class="border-gray-700 my-2">
+                            <div class="flex justify-between text-xl">
+                                <span class="font-bold">Lucro Líquido:</span>
+                                <span id="dash-lucro-liquido" class="font-bold text-white">R$ 0,00</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg transition-all duration-300 hover:shadow-red-900/20 hover:scale-[1.01]">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Estimativa Anual</h2>
+                        <div class="space-y-2">
+                            <div class="flex justify-between">
+                                <span class="text-gray-400">Entradas (IPTV):</span>
+                                <span id="dash-entradas-ano" class="font-medium text-green-400">R$ 0,00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-400">Custos Totais:</span>
+                                <span id="dash-custos-ano" class="font-medium text-red-400">R$ 0,00</span>
+                            </div>
+                            <hr class="border-gray-700 my-2">
+                            <div class="flex justify-between text-xl">
+                                <span class="font-bold">Lucro Líquido:</span>
+                                <span id="dash-lucro-ano" class="font-bold text-white">R$ 0,00</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg transition-all duration-300 hover:shadow-red-900/20 hover:scale-[1.01]">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Fluxo de Caixa</h2>
+                        <div class="space-y-4">
+                            <div>
+                                <label for="current-balance" class="block text-sm font-medium text-gray-300">Saldo Atual em Conta (R$)</label>
+                                <input type="number" id="current-balance" step="0.01" class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2 transition-all duration-200 focus:ring-2 focus:ring-red-500 focus:border-red-500" placeholder="0.00">
+                            </div>
+                            <p class="text-sm text-gray-400">Informe seu saldo atual para gerar a projeção de fluxo de caixa abaixo.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Linha 2: Projeção de Caixa e Ações -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="md:col-span-2 chart-container transition-all duration-300 hover:shadow-red-900/20 hover:scale-[1.01]">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Projeção de Fluxo de Caixa (30 dias)</h2>
+                        <canvas id="cashflow-chart"></canvas>
+                    </div>
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg transition-all duration-300 hover:shadow-red-900/20 hover:scale-[1.01]">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Ações</h2>
+                        <p class="text-gray-400 mb-4 text-sm">Salva o histórico deste mês e limpa os pagamentos para iniciar um novo ciclo.</p>
+                        <button id="close-month-button" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition-all duration-200 transform hover:-translate-y-0.5 hover:shadow-lg hover:shadow-red-500/30">
+                            Fechar Mês e Salvar Histórico
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Linha 3: Listas e Categorias -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="chart-container transition-all duration-300 hover:shadow-red-900/20 hover:scale-[1.01]" style="height: 320px;">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Despesas por Categoria</h2>
+                        <canvas id="category-chart"></canvas>
+                    </div>
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg transition-all duration-300 hover:shadow-red-900/20 hover:scale-[1.01]" style="height: 320px;">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Devedores (Revendedores)</h2>
+                        <ul id="dash-debtors-list" class="space-y-2 max-h-48 overflow-y-auto">
+                            <li class="text-gray-500">Nenhum devedor encontrado.</li>
+                        </ul>
+                    </div>
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg transition-all duration-300 hover:shadow-red-900/20 hover:scale-[1.01]" style="height: 320px;">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Entradas Previstas (por Data)</h2>
+                        <div class="space-y-2">
+                            <div class="flex justify-between">
+                                <span class="text-gray-400">Dias 1-5:</span>
+                                <span id="dash-range-1-5" class="font-medium text-white">R$ 0,00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-400">Dias 6-10:</span>
+                                <span id="dash-range-6-10" class="font-medium text-white">R$ 0,00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-400">Dias 11-15:</span>
+                                <span id="dash-range-11-15" class="font-medium text-white">R$ 0,00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-400">Dias 16-21:</span>
+                                <span id="dash-range-16-21" class="font-medium text-white">R$ 0,00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-400">Dias 22-31:</span>
+                                <span id="dash-range-22-31" class="font-medium text-white">R$ 0,00</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Linha 4: Gerenciamento de Dados -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg transition-all duration-300 hover:shadow-red-900/20 hover:scale-[1.01] md:col-span-2">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Gerenciamento de Dados</h2>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <button id="export-json-button" class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg transition-all duration-200">Exportar JSON</button>
+                            <input type="file" id="import-json-file-input" class="hidden" accept=".json">
+                            <button id="import-json-button" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition-all duration-200">Importar JSON</button>
+                            <button id="export-csv-button" class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg transition-all duration-200">Exportar CSV (ZIP)</button>
+                            <input type="file" id="import-csv-file-input" class="hidden" accept=".zip">
+                            <button id="import-csv-button" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition-all duration-200">Importar CSV (ZIP)</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- ===================================== -->
+            <!-- ABA 2: CALENDÁRIO (Imp. 2 e 3)        -->
+            <!-- ===================================== -->
+            <div id="calendario" class="tab-content space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                    
+                    <div class="md:col-span-1 bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg h-fit">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Adicionar Compromisso</h2>
+                        <form id="form-add-calendar-item" class="space-y-4">
+                            <div>
+                                <label for="calendar-item-desc" class="block text-sm font-medium text-gray-300">Descrição</label>
+                                <input type="text" id="calendar-item-desc" placeholder="Ex: Reunião de equipa..." required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2">
+                            </div>
+                            <div>
+                                <label for="calendar-item-date" class="block text-sm font-medium text-gray-300">Data</label>
+                                <input type="date" id="calendar-item-date" required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2">
+                            </div>
+                            <div class="flex items-center space-x-2 pt-2">
+                                <input type="checkbox" id="calendar-item-recurring" class="h-4 w-4 bg-gray-800 border-gray-600 rounded text-red-600 focus:ring-red-500">
+                                <label for="calendar-item-recurring" class="text-sm font-medium text-gray-300">Compromisso Recorrente</label>
+                            </div>
+                            <button type="submit" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition-all duration-200">
+                                Adicionar ao Calendário
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="md:col-span-3 bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg">
+                        <div class="flex justify-between items-center mb-4">
+                            <button id="prev-month" class="p-2 rounded-full bg-gray-800 hover:bg-gray-700 text-red-400 transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+                            </button>
+                            <h2 id="calendar-month-year" class="text-2xl font-bold text-red-400"></h2>
+                            <button id="next-month" class="p-2 rounded-full bg-gray-800 hover:bg-gray-700 text-red-400 transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+                            </button>
+                        </div>
+                        
+                        <div class="grid grid-cols-7 gap-px mb-1">
+                            <div class="calendar-header">Dom</div>
+                            <div class="calendar-header">Seg</div>
+                            <div class="calendar-header">Ter</div>
+                            <div class="calendar-header">Qua</div>
+                            <div class="calendar-header">Qui</div>
+                            <div class="calendar-header">Sex</div>
+                            <div class="calendar-header">Sáb</div>
+                        </div>
+
+                        <div id="calendar-grid" class="calendar-grid">
+                            <!-- Dias serão preenchidos pelo JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ======================= -->
+            <!-- ABA 3: REVENDEDORES IPTV  -->
+            <!-- ======================= -->
+            <div id="iptv" class="tab-content space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <form id="form-add-reseller" class="bg-gray-900 border border-gray-700 rounded-lg p-5 space-y-4 shadow-lg">
+                        <h2 class="text-xl font-semibold text-red-400 pb-3 border-b border-gray-700">Cadastrar Novo Revendedor</h2>
+                        <div>
+                            <label for="reseller-name" class="block text-sm font-medium text-gray-300">Nome</label>
+                            <input type="text" id="reseller-name" required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2">
+                        </div>
+                        <div>
+                            <label for="reseller-plan" class="block text-sm font-medium text-gray-300">Valor do Plano (R$)</label>
+                            <input type="number" id="reseller-plan" step="0.01" min="0" required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2">
+                        </div>
+                        <div>
+                            <label for="reseller-day" class="block text-sm font-medium text-gray-300">Dia do Pagamento (1-31)</label>
+                            <input type="number" id="reseller-day" min="1" max="31" required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2">
+                        </div>
+                        <button id="reseller-submit-button" type="submit" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg">Adicionar</button>
+                        <button id="reseller-cancel-edit-button" type="button" class="hidden w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg">Cancelar Edição</button>
+                    </form>
+
+                    <form id="form-add-iptv-cost" class="bg-gray-900 border border-gray-700 rounded-lg p-5 space-y-4 shadow-lg">
+                        <h2 class="text-xl font-semibold text-red-400 pb-3 border-b border-gray-700">Cadastrar Custo (Painéis, etc.)</h2>
+                        <div>
+                            <label for="iptv-cost-desc" class="block text-sm font-medium text-gray-300">Descrição</label>
+                            <input type="text" id="iptv-cost-desc" required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2">
+                        </div>
+                        <div>
+                            <label for="iptv-cost-value" class="block text-sm font-medium text-gray-300">Valor do Custo (R$)</label>
+                            <input type="number" id="iptv-cost-value" step="0.01" min="0" required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2">
+                        </div>
+                        <div>
+                            <label for="iptv-cost-day" class="block text-sm font-medium text-gray-300">Dia do Pagamento (1-31)</label>
+                            <input type="number" id="iptv-cost-day" min="1" max="31" required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2">
+                        </div>
+                        <button id="iptv-cost-submit-button" type="submit" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg">Adicionar</button>
+                        <button id="iptv-cost-cancel-edit-button" type="button" class="hidden w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg">Cancelar Edição</button>
+                    </form>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Meus Revendedores</h2>
+                        <div id="resellers-list-container" class="max-h-96 overflow-y-auto"></div>
+                    </div>
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Meus Custos (IPTV)</h2>
+                        <div id="iptv-costs-list-container" class="max-h-96 overflow-y-auto"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ======================= -->
+            <!-- ABA 4: CONTAS DA CASA   -->
+            <!-- ======================= -->
+            <div id="casa" class="tab-content space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <form id="form-add-household-bill" class="bg-gray-900 border border-gray-700 rounded-lg p-5 space-y-4 shadow-lg">
+                        <h2 class="text-xl font-semibold text-red-400 pb-3 border-b border-gray-700">Cadastrar Nova Conta</h2>
+                        <div>
+                            <label for="bill-desc" class="block text-sm font-medium text-gray-300">Descrição da Conta</label>
+                            <input type="text" id="bill-desc" required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2">
+                        </div>
+                        <div>
+                            <label for="bill-category" class="block text-sm font-medium text-gray-300">Categoria</label>
+                            <input list="bill-categories" id="bill-category" required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2" placeholder="Ex: Moradia, Alimentação...">
+                            <datalist id="bill-categories">
+                                <option value="Moradia"></option>
+                                <option value="Contas Fixas"></option>
+                                <option value="Alimentação"></option>
+                                <option value="Lazer"></option>
+                                <option value="Transporte"></option>
+                                <option value="Saúde"></option>
+                                <option value="Outros"></option>
+                            </datalist>
+                        </div>
+                        <div>
+                            <label for="bill-value" class="block text-sm font-medium text-gray-300">Valor (R$)</label>
+                            <input type="number" id="bill-value" step="0.01" min="0" required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2">
+                        </div>
+                        <div>
+                            <label for="bill-day" class="block text-sm font-medium text-gray-300">Dia do Vencimento (1-31)</label>
+                            <input type="number" id="bill-day" min="1" max="31" required class="mt-1 block w-full bg-gray-800 border-gray-600 rounded-lg text-white p-2">
+                        </div>
+                        <div class="flex items-center space-x-2 pt-2">
+                            <input type="checkbox" id="bill-non-recurring" class="h-4 w-4 bg-gray-800 border-gray-600 rounded text-red-600 focus:ring-red-500">
+                            <label for="bill-non-recurring" class="text-sm font-medium text-gray-300">Gasto Adicional (Não Recorrente)</label>
+                        </div>
+                        <button id="bill-submit-button" type="submit" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg">Adicionar</button>
+                        <button id="bill-cancel-edit-button" type="button" class="hidden w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg">Cancelar Edição</button>
+                    </form>
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Minhas Contas</h2>
+                        <div id="household-bills-list-container" class="max-h-[520px] overflow-y-auto">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ======================= -->
+            <!-- ABA 5: ENTRADAS RECEBIDAS -->
+            <!-- ======================= -->
+            <div id="recebidas" class="tab-content space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Resumo de Recebimentos</h2>
+                        <div class="space-y-2">
+                            <div class="flex justify-between text-lg">
+                                <span class="text-gray-400">Total Recebido:</span>
+                                <span id="received-total-summary" class="font-medium text-green-400">R$ 0,00</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-gray-400">Total Pendente:</span>
+                                <span id="pending-total-summary" class="font-medium text-yellow-400">R$ 0,00</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Lista de Pagamentos Recebidos</h2>
+                        <div id="received-list-container" class="max-h-[340px] overflow-y-auto"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ======================= -->
+            <!-- ABA 6: HISTÓRICO (Imp. 4) -->
+            <!-- ======================= -->
+            <div id="historico" class="tab-content space-y-6">
+                <div class="grid grid-cols-1 gap-6">
+                    <!-- NOVO: Gráfico de Histórico com Chart.js (Imp. 4) -->
+                    <div class="chart-container" style="height: 400px;">
+                        <h2 class="text-xl font-semibold mb-4 pb-3 border-b border-gray-700 text-red-400">Gráfico de Lucro (Últimos 12 meses)</h2>
+                        <canvas id="history-chart-canvas"></canvas>
+                    </div>
+                    
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-5 shadow-lg">
+                        <h2 class="text-xl font-semibold mb-3 pb-3 border-b border-gray-700 text-red-400">Histórico de Meses Fechados</h2>
+                        <div id="history-list-container" class="max-h-96 overflow-y-auto">
+                            <!-- Lista do histórico preenchida pelo JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Modal de Confirmação/Alerta (Padrão) -->
+    <div id="modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div id="modal-overlay" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+        <div class="relative w-full max-w-md bg-gray-900 border border-red-700 rounded-lg shadow-xl p-6">
+            <h3 id="modal-title" class="text-2xl font-bold text-red-400 mb-3">Atenção</h3>
+            <p id="modal-message" class="text-gray-300 mb-6">Mensagem do modal.</p>
+            <div class="flex justify-end gap-4">
+                <button id="modal-cancel-button" class="bg-gray-700 hover:bg-gray-600 text-white font-medium py-2 px-5 rounded-lg">Cancelar</button>
+                <button id="modal-confirm-button" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-5 rounded-lg">Confirmar</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- NOVO: Modal de Detalhes do Calendário (Imp. 3) -->
+    <div id="calendar-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div id="calendar-modal-overlay" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+        <div class="relative w-full max-w-lg bg-gray-900 border border-red-700 rounded-lg shadow-xl">
+            <!-- Cabeçalho do Modal -->
+            <div class="flex justify-between items-center p-5 border-b border-gray-700">
+                <h3 id="calendar-modal-title" class="text-2xl font-bold text-red-400">Eventos do Dia</h3>
+                <button id="calendar-modal-close" class="icon-button red">
+                    <svg class="w-6 h-6"><use href="#icon-close"></use></svg>
+                </button>
+            </div>
+            <!-- Corpo do Modal -->
+            <div id="calendar-modal-body" class="p-6 max-h-[60vh] overflow-y-auto space-y-4">
+                <!-- Conteúdo preenchido pelo JS -->
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Scripts -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // --- Estrutura de Dados e localStorage ---
+            const DB_KEY = 'financialControlDB_v5'; // Chave atualizada para v5
+            let db = {
+                resellers: [],
+                iptvCosts: [],
+                householdBills: [],
+                monthlyHistory: [],
+                calendarItems: [],
+                currentBalance: 0
+            };
+
+            // Estado de Edição
+            let editingId = null;
+            let editingType = null;
+            
+            // Variáveis dos Gráficos (Imp. 3, 4)
+            let cashflowChartInstance = null;
+            let categoryChartInstance = null;
+            let historyChartInstance = null; // (Imp. 4)
+            
+            // Data do Calendário (Imp. 2)
+            let currentCalendarDate = new Date();
+            const MESES_NOME = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+
+            function loadData() {
+                let data = localStorage.getItem(DB_KEY);
+                
+                if (data) {
+                    db = JSON.parse(data);
+                } else {
+                    // Tenta carregar dados da v4
+                    let v4Data = localStorage.getItem('financialControlDB_v4');
+                    if (v4Data) {
+                        db = JSON.parse(v4Data);
+                        
+                        // --- INÍCIO DA MIGRAÇÃO v4 -> v5 ---
+                        // Nenhuma mudança de estrutura de dados, apenas visual
+                        // Mas salvamos na nova chave
+                        
+                        saveData();
+                        localStorage.removeItem('financialControlDB_v4');
+                        showModal("Migração Concluída", "Seus dados (v4) foram migrados para a v5. A interface foi atualizada com novos visuais e interações.");
+                    } else if (localStorage.getItem('financialControlDB_v3')) {
+                        // Fallback para v3
+                        let v3Data = localStorage.getItem('financialControlDB_v3');
+                        db = JSON.parse(v3Data);
+                        db.currentBalance = db.currentBalance || 0;
+                        (db.householdBills || []).forEach(b => { b.category = b.category || 'Outros'; });
+                        saveData();
+                        localStorage.removeItem('financialControlDB_v3');
+                        showModal("Migração Concluída", "Seus dados (v3) foram migrados para a v5.");
+                    }
+                }
+                
+                // Garante que as arrays e campos existam
+                db.resellers = db.resellers || [];
+                db.iptvCosts = db.iptvCosts || [];
+                db.householdBills = db.householdBills || [];
+                db.monthlyHistory = db.monthlyHistory || [];
+                db.calendarItems = db.calendarItems || [];
+                db.currentBalance = db.currentBalance || 0;
+            }
+
+
+            function saveData() {
+                db.currentBalance = parseFloat(currentBalanceInput.value) || 0;
+                localStorage.setItem(DB_KEY, JSON.stringify(db));
+            }
+
+            // --- Funções Auxiliares ---
+            function formatCurrency(value) {
+                return (value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            }
+
+            function generateId() {
+                return '_' + Math.random().toString(36).substr(2, 9);
+            }
+            
+            function getTodayString() {
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                return today.toISOString().split('T')[0];
+            }
+            
+            function getSpecificMonthDate(day, referenceDate) {
+                const year = referenceDate.getFullYear();
+                const month = referenceDate.getMonth();
+                const lastDayOfMonth = new Date(year, month + 1, 0).getDate();
+                const validDay = Math.min(day, lastDayOfMonth);
+                const date = new Date(year, month, validDay);
+                return date.toISOString().split('T')[0];
+            }
+            
+            // Formata YYYY-MM-DD para DD/MM
+            function formatDateShort(dateString) {
+                if (!dateString || !dateString.includes('-')) return 'Data Inválida';
+                const parts = dateString.split('-');
+                return `${parts[2]}/${parts[1]}`;
+            }
+            
+            // Formata YYYY-MM-DD para 'DD de Mês de YYYY'
+            function formatDateLong(dateString) {
+                try {
+                    const date = new Date(dateString + "T00:00:00");
+                    const day = date.getDate();
+                    const month = MESES_NOME[date.getMonth()];
+                    const year = date.getFullYear();
+                    return `${day} de ${month} de ${year}`;
+                } catch (e) {
+                    return "Data Inválida";
+                }
+            }
+
+
+            // --- Navegação por Abas ---
+            const tabButtons = document.querySelectorAll('.tab-button');
+            const tabContents = document.querySelectorAll('.tab-content');
+
+            function showTab(tabId) {
+                tabContents.forEach(content => { content.classList.remove('active'); });
+                const tabToShow = document.getElementById(tabId);
+                if(tabToShow) { tabToShow.classList.add('active'); }
+
+                tabButtons.forEach(button => {
+                    const buttonIcon = button.querySelector('svg');
+                    if (button.dataset.tab === tabId) {
+                        button.classList.remove('bg-gray-800', 'text-gray-300', 'hover:bg-gray-700');
+                        button.classList.add('bg-red-600', 'text-white');
+                        if (buttonIcon) buttonIcon.classList.add('text-white');
+                    } else {
+                        button.classList.add('bg-gray-800', 'text-gray-300', 'hover:bg-gray-700');
+                        button.classList.remove('bg-red-600', 'text-white');
+                        if (buttonIcon) buttonIcon.classList.remove('text-white');
+                    }
+                });
+
+                if (tabId === 'dashboard') {
+                    updateDashboard();
+                }
+                if (tabId === 'calendario') {
+                    renderGridCalendar();
+                }
+                if (tabId === 'historico') {
+                    renderHistoryList(); // (Imp. 4)
+                }
+            }
+
+            tabButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    showTab(button.dataset.tab);
+                });
+            });
+
+            // --- Lógica do Dashboard ---
+            const dashEntradas = document.getElementById('dash-entradas');
+            const dashCustosIptv = document.getElementById('dash-custos-iptv');
+            const dashContasCasa = document.getElementById('dash-contas-casa');
+            const dashLucroLiquido = document.getElementById('dash-lucro-liquido');
+            const dashEntradasAno = document.getElementById('dash-entradas-ano');
+            const dashCustosAno = document.getElementById('dash-custos-ano');
+            const dashLucroAno = document.getElementById('dash-lucro-ano');
+            const dashRange1_5 = document.getElementById('dash-range-1-5');
+            const dashRange6_10 = document.getElementById('dash-range-6-10');
+            const dashRange11_15 = document.getElementById('dash-range-11-15');
+            const dashRange16_21 = document.getElementById('dash-range-16-21');
+            const dashRange22_31 = document.getElementById('dash-range-22-31');
+            const dashDebtorsList = document.getElementById('dash-debtors-list');
+            const closeMonthButton = document.getElementById('close-month-button');
+
+            // --- Elementos do Modal (Padrão) ---
+            const modal = document.getElementById('modal');
+            const modalOverlay = document.getElementById('modal-overlay');
+            const modalTitle = document.getElementById('modal-title');
+            const modalMessage = document.getElementById('modal-message');
+            let modalCancelButton = document.getElementById('modal-cancel-button');
+            let modalConfirmButton = document.getElementById('modal-confirm-button');
+            
+            // --- Elementos do Modal do Calendário (Imp. 3) ---
+            const calendarModal = document.getElementById('calendar-modal');
+            const calendarModalOverlay = document.getElementById('calendar-modal-overlay');
+            const calendarModalTitle = document.getElementById('calendar-modal-title');
+            const calendarModalBody = document.getElementById('calendar-modal-body');
+            const calendarModalClose = document.getElementById('calendar-modal-close');
+
+            // --- Elementos de Import/Export ---
+            const exportJsonButton = document.getElementById('export-json-button');
+            const importJsonButton = document.getElementById('import-json-button');
+            const importJsonFileInput = document.getElementById('import-json-file-input');
+            const exportCsvButton = document.getElementById('export-csv-button');
+            const importCsvButton = document.getElementById('import-csv-button');
+            const importCsvFileInput = document.getElementById('import-csv-file-input');
+
+            // --- Elementos Aba Recebidas ---
+            const receivedListContainer = document.getElementById('received-list-container');
+            const receivedTotalSummary = document.getElementById('received-total-summary');
+            const pendingTotalSummary = document.getElementById('pending-total-summary');
+            
+            // --- Elementos Aba Histórico ---
+            const historyListContainer = document.getElementById('history-list-container');
+            const historyChartCanvas = document.getElementById('history-chart-canvas'); // (Imp. 4)
+
+            // --- Elementos Aba Calendário ---
+            const formAddCalendarItem = document.getElementById('form-add-calendar-item');
+            const calendarItemDesc = document.getElementById('calendar-item-desc');
+            const calendarItemDate = document.getElementById('calendar-item-date');
+            const calendarItemRecurring = document.getElementById('calendar-item-recurring');
+            const calendarGrid = document.getElementById('calendar-grid');
+            const calendarMonthYear = document.getElementById('calendar-month-year');
+            const prevMonthButton = document.getElementById('prev-month');
+            const nextMonthButton = document.getElementById('next-month');
+            
+            // --- Elementos Aba Contas da Casa ---
+            const billCategoryInput = document.getElementById('bill-category');
+            
+            // --- Elementos Dashboard ---
+            const currentBalanceInput = document.getElementById('current-balance');
+            const cashflowChartCanvas = document.getElementById('cashflow-chart').getContext('2d');
+            const categoryChartCanvas = document.getElementById('category-chart').getContext('2d');
+
+            // --- Funções de Modal (Padrão) ---
+            function showModal(title, message, onConfirm = null) {
+                modalTitle.textContent = title;
+                modalMessage.textContent = message;
+
+                let newCancelButton = modalCancelButton.cloneNode(true);
+                modalCancelButton.parentNode.replaceChild(newCancelButton, modalCancelButton);
+                modalCancelButton = newCancelButton;
+                
+                let newConfirmButton = modalConfirmButton.cloneNode(true);
+                modalConfirmButton.parentNode.replaceChild(newConfirmButton, modalConfirmButton);
+                modalConfirmButton = newConfirmButton;
+
+                const closeAction = () => modal.classList.add('hidden');
+                modalCancelButton.addEventListener('click', closeAction);
+
+                if (onConfirm) {
+                    modalConfirmButton.textContent = 'Confirmar';
+                    modalConfirmButton.classList.remove('hidden');
+                    modalCancelButton.classList.remove('hidden');
+                    modalConfirmButton.addEventListener('click', () => { onConfirm(); closeAction(); });
+                } else {
+                    modalConfirmButton.textContent = 'OK';
+                    modalConfirmButton.classList.remove('hidden');
+                    modalCancelButton.classList.add('hidden');
+                    modalConfirmButton.addEventListener('click', closeAction);
+                }
+                modal.classList.remove('hidden');
+            }
+            modalOverlay.addEventListener('click', () => { modal.classList.add('hidden'); });
+            
+            // --- Funções de Modal (Calendário - Imp. 3) ---
+            function showCalendarModal(date, events) {
+                calendarModalTitle.textContent = `Eventos - ${formatDateLong(date)}`;
+                calendarModalBody.innerHTML = ''; // Limpa o corpo
+                
+                let totalDia = 0;
+                
+                if (events.length > 0) {
+                    const list = document.createElement('ul');
+                    list.className = 'space-y-3';
+                    
+                    events.sort((a,b) => (b.value || 0) - (a.value || 0)); // Ordena por valor
+                    
+                    events.forEach(item => {
+                        totalDia += (item.value || 0);
+                        
+                        const li = document.createElement('li');
+                        li.className = 'flex items-center justify-between p-3 bg-gray-800 rounded-lg';
+                        
+                        let valueHtml = '';
+                        if (item.value) {
+                            const valueClass = item.value > 0 ? 'text-green-400' : 'text-red-400';
+                            valueHtml = `<span class="font-medium text-lg ${valueClass}">${item.value > 0 ? '+' : ''}${formatCurrency(item.value)}</span>`;
+                        } else {
+                            valueHtml = `<span class="text-sm text-gray-500">Compromisso</span>`;
+                        }
+                        
+                        const deleteButton = item.type === 'manual' ? 
+                            `<button data-id="${item.id}" data-date="${date}" class="delete-calendar-item-modal icon-button red ml-4">
+                                <svg><use href="#icon-delete"></use></svg>
+                             </button>` : '';
+                        
+                        li.innerHTML = `
+                            <div class="flex-1">
+                                <span class="font-medium">${item.description}</span>
+                                <div class="event-pill event-${item.type} w-fit mt-1">${item.type}</div>
+                            </div>
+                            <div class="flex items-center">
+                                ${valueHtml}
+                                ${deleteButton}
+                            </div>
+                        `;
+                        list.appendChild(li);
+                    });
+                    calendarModalBody.appendChild(list);
+                    
+                    // Adiciona Total
+                    const totalClass = totalDia > 0 ? 'text-green-400' : (totalDia < 0 ? 'text-red-400' : 'text-white');
+                    const totalEl = document.createElement('div');
+                    totalEl.className = `text-xl font-bold text-right mt-4 pt-4 border-t border-gray-700`;
+                    totalEl.innerHTML = `Saldo do Dia: <span class="${totalClass}">${formatCurrency(totalDia)}</span>`;
+                    calendarModalBody.appendChild(totalEl);
+                    
+                } else {
+                    calendarModalBody.innerHTML = '<p class="text-gray-400 text-center">Nenhum evento para este dia.</p>';
+                }
+                calendarModal.classList.remove('hidden');
+            }
+            
+            // Listeners para fechar o modal do calendário
+            calendarModalOverlay.addEventListener('click', () => { calendarModal.classList.add('hidden'); });
+            calendarModalClose.addEventListener('click', () => { calendarModal.classList.add('hidden'); });
+            
+            // Listener para deletar item de dentro do modal (Imp. 3)
+            calendarModalBody.addEventListener('click', (e) => {
+                const deleteButton = e.target.closest('.delete-calendar-item-modal');
+                if (deleteButton) {
+                    const id = deleteButton.dataset.id;
+                    const date = deleteButton.dataset.date;
+                    
+                    db.calendarItems = db.calendarItems.filter(item => item.id !== id);
+                    saveData();
+                    renderGridCalendar(); // Atualiza a grade
+                    
+                    // Re-renderiza o modal com os dados atualizados
+                    const newEvents = getMergedCalendarData(currentCalendarDate).filter(item => item.date === date);
+                    if (newEvents.length === 0) {
+                        calendarModal.classList.add('hidden'); // Fecha se ficou vazio
+                    } else {
+                        showCalendarModal(date, newEvents);
+                    }
+                }
+            });
+
+
+            function updateDashboard() {
+                // 1. Resumo Mensal
+                const totalEntradas = db.resellers.reduce((sum, r) => sum + r.planValue, 0);
+                const totalCustosIptv = db.iptvCosts.reduce((sum, c) => sum + c.costValue, 0);
+                const totalContasCasa = db.householdBills
+                    .filter(b => !b.isNonRecurring) 
+                    .reduce((sum, b) => sum + b.costValue, 0);
+                const totalCustosGeral = totalCustosIptv + totalContasCasa;
+                const lucroLiquido = totalEntradas - totalCustosGeral;
+
+                dashEntradas.textContent = formatCurrency(totalEntradas);
+                dashCustosIptv.textContent = `- ${formatCurrency(totalCustosIptv)}`;
+                dashContasCasa.textContent = `- ${formatCurrency(totalContasCasa)}`;
+                dashLucroLiquido.textContent = formatCurrency(lucroLiquido);
+                dashLucroLiquido.classList.toggle('text-green-400', lucroLiquido >= 0);
+                dashLucroLiquido.classList.toggle('text-red-400', lucroLiquido < 0);
+
+                // 2. Resumo Anual
+                dashEntradasAno.textContent = formatCurrency(totalEntradas * 12);
+                dashCustosAno.textContent = `- ${formatCurrency(totalCustosGeral * 12)}`;
+                dashLucroAno.textContent = formatCurrency(lucroLiquido * 12);
+                dashLucroAno.classList.toggle('text-green-400', lucroLiquido >= 0);
+                dashLucroAno.classList.toggle('text-red-400', lucroLiquido < 0);
+
+                // 3. Entradas Previstas
+                const sumByRange = (min, max) => db.resellers
+                    .filter(r => r.paymentDay >= min && r.paymentDay <= max)
+                    .reduce((sum, r) => sum + r.planValue, 0);
+                
+                dashRange1_5.textContent = formatCurrency(sumByRange(1, 5));
+                dashRange6_10.textContent = formatCurrency(sumByRange(6, 10));
+                dashRange11_15.textContent = formatCurrency(sumByRange(11, 15));
+                dashRange16_21.textContent = formatCurrency(sumByRange(16, 21));
+                dashRange22_31.textContent = formatCurrency(sumByRange(22, 31));
+
+                // 4. Devedores
+                const debtors = db.resellers.filter(r => !r.paidThisMonth);
+                const todayDay = new Date().getDate(); 
+                
+                dashDebtorsList.innerHTML = '';
+                if (debtors.length === 0) {
+                    dashDebtorsList.innerHTML = '<li class="text-gray-500">Nenhum devedor encontrado.</li>';
+                } else {
+                    debtors.sort((a,b) => a.paymentDay - b.paymentDay).forEach(d => {
+                        const li = document.createElement('li');
+                        li.className = 'flex justify-between items-center text-sm';
+                        const isLate = d.paymentDay < todayDay && !d.paidThisMonth;
+                        let nameClass = isLate ? 'text-red-500 font-bold' : '';
+                        let lateTag = isLate ? ' (ATRASADO)' : '';
+                        li.innerHTML = `<span class="${nameClass}">${d.name}${lateTag}</span><span class="font-medium ${nameClass}">${formatCurrency(d.planValue)}</span>`;
+                        dashDebtorsList.appendChild(li);
+                    });
+                }
+                
+                // 5. Saldo Atual (Imp. 3)
+                currentBalanceInput.value = db.currentBalance || 0;
+                
+                // 6. Renderizar Gráficos (Imp. 3 e 4)
+                renderCategoryChart();
+                renderCashflowChart();
+            }
+            
+            // --- Função de Cancelar Edição ---
+            function cancelAllEdits() {
+                editingId = null;
+                editingType = null;
+                
+                formAddReseller.reset();
+                resellerSubmitButton.textContent = 'Adicionar';
+                resellerSubmitButton.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                resellerSubmitButton.classList.add('bg-red-600', 'hover:bg-red-700');
+                resellerCancelEditButton.classList.add('hidden');
+                
+                formAddIptvCost.reset();
+                iptvCostSubmitButton.textContent = 'Adicionar';
+                iptvCostSubmitButton.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                iptvCostSubmitButton.classList.add('bg-red-600', 'hover:bg-red-700');
+                iptvCostCancelEditButton.classList.add('hidden');
+                
+                formAddHouseholdBill.reset();
+                billSubmitButton.textContent = 'Adicionar';
+                billSubmitButton.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                billSubmitButton.classList.add('bg-red-600', 'hover:bg-red-700');
+                billCancelEditButton.classList.add('hidden');
+            }
+
+
+            // --- Lógica Aba IPTV (Imp. 1 - Ícones) ---
+            const formAddReseller = document.getElementById('form-add-reseller');
+            const resellerSubmitButton = document.getElementById('reseller-submit-button');
+            const resellerCancelEditButton = document.getElementById('reseller-cancel-edit-button');
+            const formAddIptvCost = document.getElementById('form-add-iptv-cost');
+            const iptvCostSubmitButton = document.getElementById('iptv-cost-submit-button');
+            const iptvCostCancelEditButton = document.getElementById('iptv-cost-cancel-edit-button');
+            const resellersListContainer = document.getElementById('resellers-list-container');
+            const iptvCostsListContainer = document.getElementById('iptv-costs-list-container');
+
+            function renderResellersList() {
+                resellersListContainer.innerHTML = '';
+                if (db.resellers.length === 0) {
+                    resellersListContainer.innerHTML = '<p class="text-gray-500 text-center">Nenhum revendedor.</p>';
+                    return;
+                }
+                db.resellers.sort((a,b) => a.paymentDay - b.paymentDay).forEach(r => {
+                    const item = document.createElement('div');
+                    item.className = 'p-3 bg-gray-800 rounded-lg mb-3 flex flex-wrap items-center justify-between';
+                    
+                    const paidButtonIcon = r.paidThisMonth ? 'icon-uncheck' : 'icon-check';
+                    const paidButtonClass = r.paidThisMonth ? 'yellow' : 'green';
+                    
+                    item.innerHTML = `
+                        <div class="flex-1 min-w-[150px] mb-2 md:mb-0">
+                            <span class="font-medium ${r.paidThisMonth ? 'line-through text-gray-500' : ''}">${r.name}</span>
+                            <span class="block text-sm text-gray-400">Dia ${r.paymentDay} - ${formatCurrency(r.planValue)}</span>
+                        </div>
+                        <div class="flex space-x-1">
+                            <button data-id="${r.id}" title="${r.paidThisMonth ? 'Desmarcar Pagamento' : 'Marcar como PAGO'}" class="toggle-paid-reseller icon-button ${paidButtonClass}">
+                                <svg><use href="#${paidButtonIcon}"></use></svg>
+                            </button>
+                            <button data-id="${r.id}" title="Editar" class="edit-reseller icon-button blue">
+                                <svg><use href="#icon-edit"></use></svg>
+                            </button>
+                            <button data-id="${r.id}" title="Excluir" class="delete-reseller icon-button red">
+                                <svg><use href="#icon-delete"></use></svg>
+                            </button>
+                        </div>
+                    `;
+                    resellersListContainer.appendChild(item);
+                });
+            }
+
+            function renderIptvCostsList() {
+                iptvCostsListContainer.innerHTML = '';
+                if (db.iptvCosts.length === 0) {
+                    iptvCostsListContainer.innerHTML = '<p class="text-gray-500 text-center">Nenhum custo.</p>';
+                    return;
+                }
+                db.iptvCosts.sort((a,b) => a.paymentDay - b.paymentDay).forEach(c => {
+                    const item = document.createElement('div');
+                    item.className = 'p-3 bg-gray-800 rounded-lg mb-3 flex items-center justify-between';
+                    item.innerHTML = `
+                        <div>
+                            <span class="font-medium">${c.description}</span>
+                            <span class="block text-sm text-gray-400">Dia ${c.paymentDay} - ${formatCurrency(c.costValue)}</span>
+                        </div>
+                        <div class="flex space-x-1">
+                            <button data-id="${c.id}" title="Editar" class="edit-iptv-cost icon-button blue">
+                                <svg><use href="#icon-edit"></use></svg>
+                            </button>
+                            <button data-id="${c.id}" title="Excluir" class="delete-iptv-cost icon-button red">
+                                <svg><use href="#icon-delete"></use></svg>
+                            </button>
+                        </div>
+                    `;
+                    iptvCostsListContainer.appendChild(item);
+                });
+            }
+
+            formAddReseller.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const resellerData = {
+                    name: document.getElementById('reseller-name').value,
+                    planValue: parseFloat(document.getElementById('reseller-plan').value),
+                    paymentDay: parseInt(document.getElementById('reseller-day').value)
+                };
+                if (editingId && editingType === 'reseller') {
+                    const r = db.resellers.find(r => r.id === editingId);
+                    if (r) Object.assign(r, resellerData);
+                } else {
+                    db.resellers.push({ ...resellerData, id: generateId(), paidThisMonth: false });
+                }
+                cancelAllEdits();
+                saveData();
+                renderResellersList();
+                updateAllLists();
+            });
+
+            formAddIptvCost.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const costData = {
+                    description: document.getElementById('iptv-cost-desc').value,
+                    costValue: parseFloat(document.getElementById('iptv-cost-value').value),
+                    paymentDay: parseInt(document.getElementById('iptv-cost-day').value),
+                };
+                if (editingId && editingType === 'iptvCost') {
+                    const c = db.iptvCosts.find(c => c.id === editingId);
+                    if (c) Object.assign(c, costData);
+                } else {
+                    db.iptvCosts.push({ ...costData, id: generateId() });
+                }
+                cancelAllEdits();
+                saveData();
+                renderIptvCostsList();
+                updateAllLists();
+            });
+
+            resellerCancelEditButton.addEventListener('click', cancelAllEdits);
+            iptvCostCancelEditButton.addEventListener('click', cancelAllEdits);
+
+            resellersListContainer.addEventListener('click', (e) => {
+                const button = e.target.closest('button');
+                if (!button) return;
+                const id = button.dataset.id;
+                if (!id) return;
+
+                if (button.classList.contains('toggle-paid-reseller')) {
+                    const reseller = db.resellers.find(r => r.id === id);
+                    if (reseller) {
+                        reseller.paidThisMonth = !reseller.paidThisMonth;
+                        saveData();
+                        renderResellersList();
+                        updateAllLists();
+                    }
+                }
+                
+                if (button.classList.contains('edit-reseller')) {
+                    const r = db.resellers.find(r => r.id === id);
+                    if (r) {
+                        cancelAllEdits(); editingId = id; editingType = 'reseller';
+                        document.getElementById('reseller-name').value = r.name;
+                        document.getElementById('reseller-plan').value = r.planValue;
+                        document.getElementById('reseller-day').value = r.paymentDay;
+                        resellerSubmitButton.textContent = 'Salvar';
+                        resellerSubmitButton.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                        resellerSubmitButton.classList.remove('bg-red-600', 'hover:bg-red-700');
+                        resellerCancelEditButton.classList.remove('hidden');
+                        formAddReseller.scrollIntoView({ behavior: 'smooth' });
+                    }
+                }
+
+                if (button.classList.contains('delete-reseller')) {
+                    showModal("Confirmar Exclusão", `Excluir revendedor "${db.resellers.find(r => r.id === id)?.name}"?`, () => {
+                        db.resellers = db.resellers.filter(r => r.id !== id);
+                        saveData();
+                        renderResellersList();
+                        updateAllLists();
+                        cancelAllEdits();
+                    });
+                }
+            });
+
+            iptvCostsListContainer.addEventListener('click', (e) => {
+                const button = e.target.closest('button');
+                if (!button) return;
+                const id = button.dataset.id;
+                if (!id) return;
+
+                if (button.classList.contains('edit-iptv-cost')) {
+                    const c = db.iptvCosts.find(c => c.id === id);
+                    if(c) {
+                        cancelAllEdits(); editingId = id; editingType = 'iptvCost';
+                        document.getElementById('iptv-cost-desc').value = c.description;
+                        document.getElementById('iptv-cost-value').value = c.costValue;
+                        document.getElementById('iptv-cost-day').value = c.paymentDay;
+                        iptvCostSubmitButton.textContent = 'Salvar';
+                        iptvCostSubmitButton.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                        iptvCostSubmitButton.classList.remove('bg-red-600', 'hover:bg-red-700');
+                        iptvCostCancelEditButton.classList.remove('hidden');
+                        formAddIptvCost.scrollIntoView({ behavior: 'smooth' });
+                    }
+                }
+
+                if (button.classList.contains('delete-iptv-cost')) {
+                    showModal("Confirmar Exclusão", `Excluir custo "${db.iptvCosts.find(c => c.id === id)?.description}"?`, () => {
+                        db.iptvCosts = db.iptvCosts.filter(c => c.id !== id);
+                        saveData();
+                        renderIptvCostsList();
+                        updateAllLists();
+                        cancelAllEdits();
+                    });
+                }
+            });
+
+            // --- Lógica Aba Contas da Casa (Imp. 1 - Ícones) ---
+            const formAddHouseholdBill = document.getElementById('form-add-household-bill');
+            const billSubmitButton = document.getElementById('bill-submit-button');
+            const billCancelEditButton = document.getElementById('bill-cancel-edit-button');
+            const householdBillsListContainer = document.getElementById('household-bills-list-container');
+            const billNonRecurringCheckbox = document.getElementById('bill-non-recurring');
+            
+            billCancelEditButton.addEventListener('click', cancelAllEdits);
+
+            function renderHouseholdBillsList() {
+                householdBillsListContainer.innerHTML = '';
+                if (db.householdBills.length === 0) {
+                    householdBillsListContainer.innerHTML = '<p class="text-gray-500 text-center">Nenhuma conta cadastrada.</p>';
+                    return;
+                }
+                db.householdBills.sort((a,b) => a.paymentDay - b.paymentDay).forEach(b => {
+                    const item = document.createElement('div');
+                    item.className = 'p-3 bg-gray-800 rounded-lg mb-3 flex flex-wrap items-center justify-between';
+                    
+                    const nonRecurringTag = b.isNonRecurring ? 
+                        '<span class="ml-2 bg-yellow-600 text-yellow-100 text-xs font-medium px-2 py-0.5 rounded-full">Não Recorrente</span>' : '';
+                    const categoryTag = `<span class="font-medium text-red-300">${b.category || 'Outros'}</span>`;
+                    
+                    const paidButtonIcon = b.paidThisMonth ? 'icon-uncheck' : 'icon-check';
+                    const paidButtonClass = b.paidThisMonth ? 'yellow' : 'green';
+
+                    item.innerHTML = `
+                        <div class="flex-1 min-w-[150px] mb-2 md:mb-0">
+                            <div>
+                                <span class="font-medium ${b.paidThisMonth ? 'line-through text-gray-500' : ''}">${b.description}</span>
+                                ${nonRecurringTag}
+                            </div>
+                            <span class="block text-sm text-gray-400">${categoryTag} - Vence Dia ${b.paymentDay} - ${formatCurrency(b.costValue)}</span>
+                        </div>
+                        <div class="flex space-x-1">
+                            <button data-id="${b.id}" title="${b.paidThisMonth ? 'Desmarcar Pagamento' : 'Marcar como PAGO'}" class="toggle-paid-bill icon-button ${paidButtonClass}">
+                                <svg><use href="#${paidButtonIcon}"></use></svg>
+                            </button>
+                            <button data-id="${b.id}" title="Editar" class="edit-bill icon-button blue">
+                                <svg><use href="#icon-edit"></use></svg>
+                            </button>
+                            <button data-id="${b.id}" title="Excluir" class="delete-bill icon-button red">
+                                <svg><use href="#icon-delete"></use></svg>
+                            </button>
+                        </div>
+                    `;
+                    householdBillsListContainer.appendChild(item);
+                });
+            }
+
+            formAddHouseholdBill.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const billData = {
+                    description: document.getElementById('bill-desc').value,
+                    category: document.getElementById('bill-category').value.trim() || 'Outros',
+                    costValue: parseFloat(document.getElementById('bill-value').value),
+                    paymentDay: parseInt(document.getElementById('bill-day').value),
+                    isNonRecurring: billNonRecurringCheckbox.checked
+                };
+                
+                if (editingId && editingType === 'householdBill') {
+                    const b = db.householdBills.find(b => b.id === editingId);
+                    if(b) Object.assign(b, billData);
+                } else {
+                    db.householdBills.push({ ...billData, id: generateId(), paidThisMonth: false });
+                }
+                
+                cancelAllEdits();
+                saveData();
+                renderHouseholdBillsList();
+                updateAllLists();
+            });
+
+            householdBillsListContainer.addEventListener('click', (e) => {
+                const button = e.target.closest('button');
+                if (!button) return;
+                const id = button.dataset.id;
+                if (!id) return;
+
+                if (button.classList.contains('toggle-paid-bill')) {
+                    const bill = db.householdBills.find(b => b.id === id);
+                    if (bill) {
+                        bill.paidThisMonth = !bill.paidThisMonth;
+                        saveData();
+                        renderHouseholdBillsList();
+                        updateAllLists();
+                    }
+                }
+
+                if (button.classList.contains('edit-bill')) {
+                    const b = db.householdBills.find(b => b.id === id);
+                    if (b) {
+                        cancelAllEdits(); editingId = id; editingType = 'householdBill';
+                        document.getElementById('bill-desc').value = b.description;
+                        document.getElementById('bill-category').value = b.category || 'Outros';
+                        document.getElementById('bill-value').value = b.costValue;
+                        document.getElementById('bill-day').value = b.paymentDay;
+                        billNonRecurringCheckbox.checked = b.isNonRecurring || false;
+                        
+                        billSubmitButton.textContent = 'Salvar';
+                        billSubmitButton.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                        billSubmitButton.classList.remove('bg-red-600', 'hover:bg-red-700');
+                        billCancelEditButton.classList.remove('hidden');
+                        formAddHouseholdBill.scrollIntoView({ behavior: 'smooth' });
+                    }
+                }
+
+                if (button.classList.contains('delete-bill')) {
+                    showModal("Confirmar Exclusão", `Excluir conta "${db.householdBills.find(b => b.id === id)?.description}"?`, () => {
+                        db.householdBills = db.householdBills.filter(b => b.id !== id);
+                        saveData();
+                        renderHouseholdBillsList();
+                        updateAllLists();
+                        cancelAllEdits();
+                    });
+                }
+            });
+
+            // --- Lógica de Importação e Exportação ---
+            exportJsonButton.addEventListener('click', () => {
+                try {
+                    saveData();
+                    const dataStr = JSON.stringify(db, null, 2);
+                    const blob = new Blob([dataStr], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    const date = new Date().toISOString().split('T')[0];
+                    a.href = url;
+                    a.download = `controle-financeiro-backup-v5-${date}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                } catch (error) {
+                    showModal("Erro", "Ocorreu um erro ao exportar os dados.");
+                }
+            });
+
+            exportCsvButton.addEventListener('click', async () => {
+                if (typeof JSZip === 'undefined' || typeof Papa === 'undefined') {
+                    showModal("Erro", "Bibliotecas JSZip ou PapaParse não carregadas.");
+                    return;
+                }
+                try {
+                    saveData();
+                    const zip = new JSZip();
+                    zip.file("saldo_atual.csv", `currentBalance\n${db.currentBalance}`);
+                    if (db.resellers && db.resellers.length > 0) zip.file("revendedores.csv", Papa.unparse(db.resellers));
+                    if (db.iptvCosts && db.iptvCosts.length > 0) zip.file("custos_iptv.csv", Papa.unparse(db.iptvCosts));
+                    if (db.householdBills && db.householdBills.length > 0) zip.file("contas_casa.csv", Papa.unparse(db.householdBills));
+                    if (db.monthlyHistory && db.monthlyHistory.length > 0) zip.file("historico.csv", Papa.unparse(db.monthlyHistory));
+                    if (db.calendarItems && db.calendarItems.length > 0) zip.file("calendario.csv", Papa.unparse(db.calendarItems));
+                    const content = await zip.generateAsync({ type: "blob" });
+                    const url = URL.createObjectURL(content);
+                    const a = document.createElement('a');
+                    const date = new Date().toISOString().split('T')[0];
+                    a.href = url;
+                    a.download = `controle-financeiro-csv-backup-v5-${date}.zip`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                } catch (error) {
+                    showModal("Erro", "Ocorreu um erro ao gerar o arquivo ZIP.");
+                }
+            });
+
+            importJsonButton.addEventListener('click', () => { importJsonFileInput.click(); });
+            importJsonFileInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const newDb = JSON.parse(event.target.result);
+                        showModal("Confirmar Importação JSON", "Isso irá SOBRESCREVER todos os dados. Continuar?", () => {
+                            db = {
+                                resellers: newDb.resellers || [],
+                                iptvCosts: newDb.iptvCosts || [],
+                                householdBills: newDb.householdBills || [],
+                                monthlyHistory: newDb.monthlyHistory || [],
+                                calendarItems: newDb.calendarItems || [],
+                                currentBalance: newDb.currentBalance || 0
+                            };
+                            saveData();
+                            updateAllLists();
+                            cancelAllEdits();
+                            showModal("Sucesso", "Dados importados do JSON!");
+                        });
+                    } catch (error) { showModal("Erro de Importação", "Arquivo JSON inválido."); }
+                };
+                reader.readAsText(file);
+                e.target.value = null;
+            });
+
+
+            importCsvButton.addEventListener('click', () => { importCsvFileInput.click(); });
+            importCsvFileInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                if (typeof JSZip === 'undefined' || typeof Papa === 'undefined') {
+                    showModal("Erro", "Bibliotecas JSZip ou PapaParse não carregadas.");
+                    e.target.value = null; return;
+                }
+                const reader = new FileReader();
+                reader.onload = async (event) => {
+                    let zip;
+                    try {
+                        zip = await JSZip.loadAsync(event.target.result);
+                    } catch (error) { showModal("Erro de Importação", "Arquivo ZIP inválido."); e.target.value = null; return; }
+                    
+                    const newDb = { ...db };
+                    let filesFound = 0;
+                    try {
+                        const fileMap = {
+                            'revendedores.csv': 'resellers', 'custos_iptv.csv': 'iptvCosts',
+                            'contas_casa.csv': 'householdBills', 'historico.csv': 'monthlyHistory',
+                            'calendario.csv': 'calendarItems'
+                        };
+                        const balanceFile = zip.file('saldo_atual.csv');
+                        if (balanceFile) {
+                            const csvString = await balanceFile.async("string");
+                            const parsed = Papa.parse(csvString, { header: true, dynamicTyping: true });
+                            if (parsed.data[0] && parsed.data[0].hasOwnProperty('currentBalance')) {
+                                newDb.currentBalance = parsed.data[0].currentBalance;
+                                filesFound++;
+                            }
+                        }
+                        for (const filename in fileMap) {
+                            const zipFile = zip.file(filename);
+                            if (zipFile) {
+                                const csvString = await zipFile.async("string");
+                                const parsed = Papa.parse(csvString, { header: true, dynamicTyping: true, skipEmptyLines: true });
+                                if (parsed.data) { newDb[fileMap[filename]] = parsed.data; filesFound++; }
+                            }
+                        }
+                        if (filesFound === 0) {
+                            showModal("Erro de Importação", "Nenhum arquivo CSV válido encontrado no ZIP.");
+                            e.target.value = null; return;
+                        }
+                        showModal("Confirmar Importação CSV", `${filesFound} arquivos lidos e irão SOBRESCREVER os dados. Continuar?`, () => {
+                            const cleanBool = (item) => {
+                                if (item.hasOwnProperty('paidThisMonth')) item.paidThisMonth = item.paidThisMonth === true || item.paidThisMonth === 'true';
+                                if (item.hasOwnProperty('isNonRecurring')) item.isNonRecurring = item.isNonRecurring === true || item.isNonRecurring === 'true';
+                                if (item.hasOwnProperty('isRecurring')) item.isRecurring = item.isRecurring === true || item.isRecurring === 'true';
+                                return item;
+                            };
+                            db.resellers = (newDb.resellers || []).map(cleanBool);
+                            db.householdBills = (newDb.householdBills || []).map(cleanBool);
+                            db.iptvCosts = newDb.iptvCosts || [];
+                            db.monthlyHistory = newDb.monthlyHistory || [];
+                            db.calendarItems = (newDb.calendarItems || []).map(cleanBool);
+                            db.currentBalance = newDb.currentBalance || 0;
+                            saveData();
+                            updateAllLists();
+                            cancelAllEdits();
+                            showModal("Sucesso", "Dados importados do ZIP!");
+                        });
+                    } catch (err) { showModal("Erro", "Ocorreu um erro ao ler os arquivos CSV no ZIP."); }
+                };
+                reader.readAsArrayBuffer(file);
+                e.target.value = null;
+            });
+
+
+            // --- Ação de Fechar Mês ---
+            closeMonthButton.addEventListener('click', () => {
+                const now = new Date();
+                const monthYear = `${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+                
+                const totalEntradas = db.resellers.reduce((sum, r) => sum + r.planValue, 0);
+                const totalCustosIptv = db.iptvCosts.reduce((sum, c) => sum + c.costValue, 0);
+                const totalContasCasa = db.householdBills.reduce((sum, b) => sum + b.costValue, 0);
+                const totalCustosGeral = totalCustosIptv + totalContasCasa;
+                const lucroLiquido = totalEntradas - totalCustosGeral;
+
+                const historyEntry = { id: generateId(), monthYear, totalEntradas, totalCustosGeral, lucroLiquido };
+
+                showModal("Fechar o Mês?", `Fechar ${monthYear} com lucro de ${formatCurrency(lucroLiquido)}?`, () => {
+                    db.monthlyHistory.push(historyEntry);
+                    db.resellers.forEach(r => r.paidThisMonth = false);
+                    
+                    const recurringBills = db.householdBills.filter(b => !b.isNonRecurring);
+                    recurringBills.forEach(b => b.paidThisMonth = false);
+                    db.householdBills = recurringBills;
+                    
+                    const todayStr = getTodayString();
+                    db.calendarItems = db.calendarItems.filter(item => !(item.type === 'manual' && !item.isRecurring && item.date < todayStr));
+                    
+                    saveData();
+                    updateAllLists();
+                    showModal("Mês Fechado!", `Mês ${monthYear} salvo no histórico.`);
+                });
+            });
+
+            // --- Lógica Aba Entradas Recebidas ---
+            function renderReceivedList() {
+                receivedListContainer.innerHTML = '';
+                const received = db.resellers.filter(r => r.paidThisMonth);
+                const pending = db.resellers.filter(r => !r.paidThisMonth);
+                const totalReceived = received.reduce((sum, r) => sum + r.planValue, 0);
+                const totalPending = pending.reduce((sum, r) => sum + r.planValue, 0);
+                receivedTotalSummary.textContent = formatCurrency(totalReceived);
+                pendingTotalSummary.textContent = formatCurrency(totalPending);
+
+                if (received.length === 0) {
+                    receivedListContainer.innerHTML = '<p class="text-gray-500 text-center">Nenhum pagamento recebido.</p>';
+                    return;
+                }
+                received.sort((a,b) => a.paymentDay - b.paymentDay).forEach(r => {
+                    const item = document.createElement('div');
+                    item.className = 'p-3 bg-gray-800 rounded-lg mb-3 flex items-center justify-between';
+                    item.innerHTML = `
+                        <div>
+                            <span class="font-medium text-green-400">${r.name}</span>
+                            <span class="block text-sm text-gray-400">Dia ${r.paymentDay} - ${formatCurrency(r.planValue)}</span>
+                        </div>
+                    `;
+                    receivedListContainer.appendChild(item);
+                });
+            }
+
+            // --- Lógica Aba Histórico (Imp. 4 - Gráfico Chart.js) ---
+            function renderHistoryList() {
+                historyListContainer.innerHTML = '';
+                
+                if (db.monthlyHistory.length === 0) {
+                    historyListContainer.innerHTML = '<p class="text-gray-500 text-center">Nenhum mês fechado.</p>';
+                    renderHistoryChart([]); // Renderiza gráfico vazio
+                    return;
+                }
+
+                const reversedHistory = [...db.monthlyHistory].reverse();
+                reversedHistory.forEach(h => {
+                    const item = document.createElement('div');
+                    const lucroClass = h.lucroLiquido >= 0 ? 'text-green-400' : 'text-red-400';
+                    item.className = 'p-3 bg-gray-800 rounded-lg mb-3 flex flex-wrap items-center justify-between';
+                    item.innerHTML = `
+                        <div class="flex-1 min-w-[100px] mb-2 md:mb-0">
+                            <span class="font-bold text-lg">${h.monthYear}</span>
+                            <span class="block text-sm ${lucroClass} font-medium">Lucro: ${formatCurrency(h.lucroLiquido)}</span>
+                        </div>
+                        <div class="flex-1 min-w-[150px] text-sm text-gray-400">
+                            <div>Entradas: <span class="text-green-400">${formatCurrency(h.totalEntradas)}</span></div>
+                            <div>Custos: <span class="text-red-400">${formatCurrency(h.totalCustosGeral)}</span></div>
+                        </div>
+                        <button data-id="${h.id}" title="Excluir Registro" class="delete-history icon-button red">
+                             <svg><use href="#icon-delete"></use></svg>
+                        </button>
+                    `;
+                    historyListContainer.appendChild(item);
+                });
+
+                // Chama a renderização do gráfico (Imp. 4)
+                renderHistoryChart(db.monthlyHistory.slice(-12));
+            }
+            
+            // NOVO: Renderiza o gráfico de histórico (Imp. 4)
+            function renderHistoryChart(historyData) {
+                if (historyChartInstance) {
+                    historyChartInstance.destroy();
+                }
+                
+                const labels = historyData.map(h => h.monthYear);
+                const data = historyData.map(h => h.lucroLiquido);
+                
+                historyChartInstance = new Chart(historyChartCanvas.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Lucro Líquido',
+                            data: data,
+                            backgroundColor: data.map(v => v >= 0 ? 'rgba(74, 222, 128, 0.7)' : 'rgba(248, 113, 113, 0.7)'),
+                            borderColor: data.map(v => v >= 0 ? 'rgba(74, 222, 128, 1)' : 'rgba(248, 113, 113, 1)'),
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: { color: '#cbd5e0' },
+                                grid: { color: '#4a5568' }
+                            },
+                            x: {
+                                ticks: { color: '#cbd5e0' },
+                                grid: { color: '#2d3748' }
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return `Lucro: ${formatCurrency(context.raw)}`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            historyListContainer.addEventListener('click', (e) => {
+                const button = e.target.closest('button');
+                if (!button) return;
+                const id = button.dataset.id;
+                
+                if (id && button.classList.contains('delete-history')) {
+                     showModal("Confirmar Exclusão", `Excluir registro do mês "${db.monthlyHistory.find(h => h.id === id)?.monthYear}"?`, () => {
+                        db.monthlyHistory = db.monthlyHistory.filter(h => h.id !== id);
+                        saveData();
+                        renderHistoryList(); // Re-renderiza a lista e o gráfico
+                     });
+                }
+            });
+
+            // --- Lógica Aba Calendário (Imp. 2, 3) ---
+            
+            formAddCalendarItem.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const description = calendarItemDesc.value.trim();
+                const date = calendarItemDate.value; 
+                const isRecurring = calendarItemRecurring.checked;
+                if (description && date) {
+                    db.calendarItems.push({ id: generateId(), description, date, isRecurring, type: 'manual' });
+                    saveData();
+                    renderGridCalendar();
+                    formAddCalendarItem.reset();
+                    calendarItemDate.value = getTodayString(); 
+                } else {
+                    showModal("Erro", "Por favor, preencha a descrição e a data.");
+                }
+            });
+            
+            // Navegação do Calendário
+            prevMonthButton.addEventListener('click', () => {
+                currentCalendarDate.setMonth(currentCalendarDate.getMonth() - 1);
+                renderGridCalendar();
+            });
+            nextMonthButton.addEventListener('click', () => {
+                currentCalendarDate.setMonth(currentCalendarDate.getMonth() + 1);
+                renderGridCalendar();
+            });
+
+            // Listener Interativo do Calendário (Imp. 3)
+            calendarGrid.addEventListener('click', (e) => {
+                const dayCell = e.target.closest('.calendar-day');
+                if (!dayCell || dayCell.classList.contains('other-month')) return;
+                
+                const date = dayCell.dataset.date;
+                if (!date) return;
+                
+                const eventsForDay = getMergedCalendarData(currentCalendarDate).filter(item => item.date === date);
+                
+                if (eventsForDay.length === 0) {
+                    // Clicar para Adicionar
+                    calendarItemDate.value = date;
+                    calendarItemDesc.focus();
+                } else {
+                    // Modal de Detalhes
+                    showCalendarModal(date, eventsForDay);
+                }
+            });
+
+
+            // Função Central: Obter dados para o calendário
+            function getMergedCalendarData(referenceDate) {
+                let mergedList = [];
+                const todayStr = getTodayString();
+                const todayDate = new Date(todayStr);
+                todayDate.setHours(0,0,0,0);
+
+                // 1. Itens manuais
+                db.calendarItems.forEach(item => {
+                    let itemDate = new Date(item.date + 'T00:00:00');
+                    if (item.isRecurring && item.date < todayStr) {
+                        try {
+                            while (itemDate < todayDate) {
+                                itemDate.setMonth(itemDate.getMonth() + 1);
+                            }
+                            item.date = itemDate.toISOString().split('T')[0];
+                            saveData(); 
+                        } catch (e) {}
+                    }
+                    if (!item.isRecurring && item.date < todayStr) {} else {
+                        mergedList.push({ ...item });
+                    }
+                });
+                
+                // 2. Itens financeiros
+                db.resellers.filter(r => !r.paidThisMonth).forEach(r => {
+                    mergedList.push({
+                        id: r.id, description: `Venc. ${r.name}`,
+                        date: getSpecificMonthDate(r.paymentDay, referenceDate),
+                        isRecurring: true, type: 'reseller', value: r.planValue
+                    });
+                });
+                db.iptvCosts.forEach(c => {
+                    mergedList.push({
+                        id: c.id, description: `Pagar ${c.description}`,
+                        date: getSpecificMonthDate(c.paymentDay, referenceDate),
+                        isRecurring: true, type: 'iptvCost', value: -c.costValue
+                    });
+                });
+                db.householdBills.filter(b => !b.paidThisMonth).forEach(b => {
+                    mergedList.push({
+                        id: b.id, description: `Pagar ${b.description}`,
+                        date: getSpecificMonthDate(b.paymentDay, referenceDate),
+                        isRecurring: !b.isNonRecurring, type: 'householdBill', value: -b.costValue
+                    });
+                });
+                return mergedList;
+            }
+
+            // Função de Renderização da Grade do Calendário (Imp. 2 e 3)
+            function renderGridCalendar() {
+                calendarGrid.innerHTML = '';
+                currentCalendarDate.setDate(1);
+                
+                const month = currentCalendarDate.getMonth();
+                const year = currentCalendarDate.getFullYear();
+                
+                calendarMonthYear.textContent = `${MESES_NOME[month]} de ${year}`;
+                
+                const firstDayOfWeek = currentCalendarDate.getDay();
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                const mergedList = getMergedCalendarData(currentCalendarDate);
+                const todayStr = getTodayString();
+                
+                // Dias do mês anterior
+                const daysInPrevMonth = new Date(year, month, 0).getDate();
+                for (let i = firstDayOfWeek; i > 0; i--) {
+                    const day = daysInPrevMonth - i + 1;
+                    calendarGrid.innerHTML += `<div class="calendar-day other-month"><div class="day-number text-gray-600">${day}</div></div>`;
+                }
+                
+                // Dias do mês atual
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                    const isToday = (dateStr === todayStr);
+                    
+                    const eventsForDay = mergedList.filter(item => item.date === dateStr);
+                    let eventsHtml = '';
+                    
+                    eventsForDay.forEach(item => {
+                        eventsHtml += `<div class="event-pill event-${item.type}" title="${item.description}">${item.description}</div>`;
+                    });
+                    
+                    // Lógica do Heatmap (Imp. 2)
+                    let dayClasses = 'calendar-day';
+                    const netBalance = eventsForDay.reduce((sum, item) => sum + (item.value || 0), 0);
+                    
+                    if (netBalance > 200) dayClasses += ' positive-high';
+                    else if (netBalance > 0) dayClasses += ' positive-low';
+                    else if (netBalance < -200) dayClasses += ' negative-high';
+                    else if (netBalance < 0) dayClasses += ' negative-low';
+                    
+                    if (isToday) dayClasses += ' today';
+                    
+                    calendarGrid.innerHTML += `
+                        <div class="${dayClasses}" data-date="${dateStr}">
+                            <div class="day-number">${day}</div>
+                            <div class="day-events">${eventsHtml}</div>
+                        </div>`;
+                }
+                
+                // Dias do próximo mês
+                const totalCells = firstDayOfWeek + daysInMonth;
+                const nextMonthDays = (totalCells > 35 ? 42 : 35) - totalCells;
+                for (let i = 1; i <= nextMonthDays; i++) {
+                     calendarGrid.innerHTML += `<div class="calendar-day other-month"><div class="day-number text-gray-600">${i}</div></div>`;
+                }
+            }
+
+
+            // --- Funções de Gráfico (Imp. 3 e 4) ---
+            
+            function renderCategoryChart() {
+                if (categoryChartInstance) { categoryChartInstance.destroy(); }
+                
+                const categories = {};
+                db.iptvCosts.forEach(c => {
+                    categories['Custos IPTV'] = (categories['Custos IPTV'] || 0) + c.costValue;
+                });
+                db.householdBills.forEach(b => {
+                    const cat = b.category || 'Outros';
+                    categories[cat] = (categories[cat] || 0) + b.costValue;
+                });
+                
+                const labels = Object.keys(categories);
+                const data = Object.values(categories);
+                
+                if (labels.length === 0) { labels.push('Sem Despesas'); data.push(1); }
+
+                categoryChartInstance = new Chart(categoryChartCanvas, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: data,
+                            backgroundColor: ['#e53e3e', '#dd6b20', '#d69e2e', '#38a169', '#3182ce', '#805ad5', '#d53f8c'],
+                            borderColor: '#1a202c',
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: {
+                            legend: { position: 'right', labels: { color: '#cbd5e0' } }
+                        }
+                    }
+                });
+            }
+            
+            function renderCashflowChart() {
+                if (cashflowChartInstance) { cashflowChartInstance.destroy(); }
+                
+                let balance = parseFloat(currentBalanceInput.value) || 0;
+                const projectionDays = 30;
+                const labels = [];
+                const data = [];
+                const today = new Date();
+                
+                const currentMonthData = getMergedCalendarData(new Date());
+                const nextMonthDate = new Date(); nextMonthDate.setMonth(nextMonthDate.getMonth() + 1);
+                const nextMonthData = getMergedCalendarData(nextMonthDate);
+                const allEvents = [...currentMonthData, ...nextMonthData];
+                
+                for (let i = 0; i < projectionDays; i++) {
+                    const day = new Date(today);
+                    day.setDate(today.getDate() + i);
+                    day.setHours(0,0,0,0);
+                    
+                    const dayString = day.toISOString().split('T')[0];
+                    labels.push(formatDateShort(dayString));
+                    
+                    const transactionsToday = allEvents.filter(item => item.date === dayString);
+                    transactionsToday.forEach(item => { balance += item.value || 0; });
+                    data.push(balance);
+                }
+
+                cashflowChartInstance = new Chart(cashflowChartCanvas, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Saldo Projetado',
+                            data: data,
+                            borderColor: '#e53e3e',
+                            backgroundColor: 'rgba(229, 62, 62, 0.2)',
+                            fill: true, tension: 0.1
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        scales: {
+                            y: { ticks: { color: '#cbd5e0' }, grid: { color: '#4a5568' } },
+                            x: { ticks: { color: '#cbd5e0' }, grid: { color: '#2d3748' } }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return `Saldo: ${formatCurrency(context.raw)}`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+            
+            currentBalanceInput.addEventListener('change', () => {
+                db.currentBalance = parseFloat(currentBalanceInput.value) || 0;
+                saveData();
+                renderCashflowChart();
+            });
+
+
+            // --- Função Global de Renderização ---
+            function updateAllLists() {
+                // updateDashboard() chama os gráficos do dashboard
+                updateDashboard(); 
+                
+                renderResellersList();
+                renderIptvCostsList();
+                renderHouseholdBillsList();
+                renderReceivedList();
+                
+                // renderHistoryList() chama o gráfico de histórico (Imp. 4)
+                renderHistoryList();
+                
+                if (document.getElementById('calendario').classList.contains('active')) {
+                    renderGridCalendar(); 
+                }
+            }
+
+            // --- Inicialização ---
+            loadData();
+            showTab('dashboard'); // Aba inicial
+            updateAllLists();
+            
+            calendarItemDate.value = getTodayString();
+        });
+    </script>
+
+</body>
+</html>
